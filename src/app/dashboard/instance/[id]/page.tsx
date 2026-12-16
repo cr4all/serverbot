@@ -8,6 +8,7 @@ import Link from 'next/link';
 import RealTimeMonitor from '@/components/RealTimeMonitor';
 import InstancePerformance from '@/components/InstancePerformance';
 import InstanceStatsStrip from '@/components/InstanceStatsStrip';
+import ShareInstanceButton from './ShareInstanceButton';
 import { IBotInstance } from '@/types';
 
 type MonitorTab = 'monitor' | 'performance';
@@ -176,6 +177,7 @@ export default function InstanceMonitorPage({ params }: { params: Promise<{ id: 
                                         Emergency Stop
                                     </button>
                                 )}
+                                <ShareInstanceButton instanceId={id} />
                             </div>
 
                             <div className="mt-3 flex flex-wrap gap-2">

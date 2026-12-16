@@ -9,6 +9,12 @@ interface RealTimeMonitorProps {
     instanceId: string;
     /** When false, admin manual settlement button is disabled. */
     isInstanceRunning?: boolean;
+    /** Public share view: hides balance/admin actions and uses share APIs. */
+    publicMode?: boolean;
+    /** Share token used for live log/tip subscription. */
+    shareToken?: string;
+    /** Override bet history endpoint. */
+    betHistoryApi?: string;
 }
 
 interface LogEntry {
@@ -289,9 +295,16 @@ function PlaceStatusIcon({ status }: { status: 'SUCCESS' | 'FAILED' }) {
     );
 }
 
-export default function RealTimeMonitor({ instanceId, isInstanceRunning = false }: RealTimeMonitorProps) {
+export default function RealTimeMonitor({
+    instanceId,
+    isInstanceRunning = false,
+    publicMode = false,
+    shareToken,
+    betHistoryApi,
+}: RealTimeMonitorProps) {
     const { data: session } = useSession();
-    const isAdmin = (session?.user as any)?.role === 'admin';
+    const isAdmin = !publicMode && (session?.user as any)?.role === 'admin';
+    const betHistoryEndpoint = betHistoryApi ?? `/api/bet-history/${instanceId}`;
     const [logs, setLogs] = useState<LogEntry[]>([]);
     const [bets, setBets] = useState<BetEntry[]>([]);
     const [betsPage, setBetsPage] = useState(1);
@@ -323,6 +336,7 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
 
     // Function to fetch the current balance from the server
     const fetchBalance = async (signal?: AbortSignal) => {
+        if (publicMode) return;
         try {
             const res = await fetch(`/api/bot-instances/${instanceId}/balance`, { signal });
             if (!res.ok) {
@@ -350,14 +364,16 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
 
         // socket connection
         socketRef.current = io(SOCKET_URL, {
-            query: { instanceId },
+            query: shareToken ? { shareToken } : { instanceId },
             transports: ['websocket'],
         });
 
         socketRef.current.on('connect', () => {
             setIsConnected(true);
             console.log('Connected to WebSocket');
-            socketRef.current?.send(JSON.stringify({ subscribe: instanceId }));
+            socketRef.current?.send(
+                JSON.stringify(shareToken ? { shareToken } : { subscribe: instanceId })
+            );
         });
 
         socketRef.current.on('disconnect', () => {
@@ -407,10 +423,11 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
                 socketRef.current.disconnect();
             }
         };
-    }, [instanceId]);
+    }, [instanceId, shareToken]);
 
     // Fetch balance initially and every 1 minute
     useEffect(() => {
+        if (publicMode) return;
         let mounted = true;
         const controller = new AbortController();
 
@@ -425,7 +442,7 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
             controller.abort();
             clearInterval(interval);
         };
-    }, [instanceId, SOCKET_URL]);
+    }, [instanceId, SOCKET_URL, publicMode]);
 
     const mapBetRows = (rows: any[]): BetEntry[] =>
         (rows || []).map(
@@ -461,7 +478,7 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
                 if (placeStatusFilter !== 'ALL') {
                     params.set('placeStatus', placeStatusFilter);
                 }
-                const res = await fetch(`/api/bet-history/${instanceId}?${params}`);
+                const res = await fetch(`${betHistoryEndpoint}?${params}`);
                 if (!res.ok) return;
                 const dataRaw = await res.json();
                 if (!mounted) return;
@@ -491,7 +508,7 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
             fetchBetsRef.current = null;
             clearInterval(poll);
         };
-    }, [instanceId, betsPage, betsLimit, placeStatusFilter]);
+    }, [instanceId, betHistoryEndpoint, betsPage, betsLimit, placeStatusFilter]);
 
     const triggerManualSettlement = async () => {
         if (!isInstanceRunning || settlementLoading) return;
@@ -822,16 +839,20 @@ export default function RealTimeMonitor({ instanceId, isInstanceRunning = false 
                 <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                     <h3 className="text-lg font-medium text-gray-900 dark:text-white">System Logs</h3>
                     <div className="flex items-center gap-3">
-                        <div className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                            Live Balance: <span className="text-lg font-bold text-gray-900 dark:text-white">${currentBalance.toFixed(2)}</span>
-                        </div>
-                        <button
-                            onClick={() => fetchBalance()}
-                            aria-label="Refresh balance"
-                            className="inline-flex items-center rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                        >
-                            Refresh
-                        </button>
+                        {!publicMode && (
+                            <>
+                                <div className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                                    Live Balance: <span className="text-lg font-bold text-gray-900 dark:text-white">${currentBalance.toFixed(2)}</span>
+                                </div>
+                                <button
+                                    onClick={() => fetchBalance()}
+                                    aria-label="Refresh balance"
+                                    className="inline-flex items-center rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                                >
+                                    Refresh
+                                </button>
+                            </>
+                        )}
                         <span className={`inline-flex h-2 w-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-yellow-500'}`} title={isConnected ? 'Connected' : 'Simulating/Connecting'} />
                     </div>
                 </div>

@@ -42,6 +42,26 @@ const BotInstanceSchema = new mongoose.Schema(
         lastHeartbeat: {
             type: Date,
         },
+        shareTokenHash: {
+            type: String,
+            select: false,
+            index: true,
+            sparse: true,
+        },
+        shareEnabled: {
+            type: Boolean,
+            default: false,
+        },
+        shareCreatedAt: {
+            type: Date,
+        },
+        shareCreatedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+        },
+        shareExpiresAt: {
+            type: Date,
+        },
     },
     { timestamps: true }
 );

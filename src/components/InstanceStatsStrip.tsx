@@ -14,6 +14,8 @@ const INSTANCE_DISCLAIMER =
 interface InstanceStatsStripProps {
     botInstanceId: string;
     className?: string;
+    /** Override stats endpoint (e.g. public share API). */
+    statsUrl?: string;
 }
 
 function formatMonthPeriodLabel(start: string, end: string): string {
@@ -74,13 +76,14 @@ function TrendIcon({ positive }: { positive: boolean }) {
     );
 }
 
-export default function InstanceStatsStrip({ botInstanceId, className = '' }: InstanceStatsStripProps) {
+export default function InstanceStatsStrip({ botInstanceId, className = '', statsUrl }: InstanceStatsStripProps) {
     const [stats, setStats] = useState<IBettingStatsResponse | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
+    const endpoint = statsUrl ?? `/api/bot-instances/${botInstanceId}/stats?period=month&offset=-1`;
 
     useEffect(() => {
-        if (!botInstanceId) {
+        if (!endpoint) {
             setStats(null);
             setLoading(false);
             return;
@@ -92,9 +95,7 @@ export default function InstanceStatsStrip({ botInstanceId, className = '' }: In
 
         (async () => {
             try {
-                const res = await fetch(
-                    `/api/bot-instances/${botInstanceId}/stats?period=month&offset=-1`
-                );
+                const res = await fetch(endpoint);
                 if (!res.ok) throw new Error('fetch failed');
                 const data = (await res.json()) as IBettingStatsResponse;
                 if (!cancelled) setStats(data);
@@ -111,7 +112,7 @@ export default function InstanceStatsStrip({ botInstanceId, className = '' }: In
         return () => {
             cancelled = true;
         };
-    }, [botInstanceId]);
+    }, [endpoint]);
 
     const boxClass = `relative overflow-hidden rounded-xl border shadow-sm px-3 py-2.5 min-h-[4.5rem] ${className}`;
 

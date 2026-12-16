@@ -16,6 +16,8 @@ interface InstancePerformanceProps {
     instanceId: string;
     /** When true, omits page-level title (used inside instance detail tab). */
     embedded?: boolean;
+    /** Override stats endpoint base (e.g. `/api/share/<token>/stats`). */
+    statsBasePath?: string;
 }
 
 function PerformanceHero({ stats }: { stats: IBettingStatsResponse }) {
@@ -84,20 +86,20 @@ function PerformanceHero({ stats }: { stats: IBettingStatsResponse }) {
 export default function InstancePerformance({
     instanceId,
     embedded = false,
+    statsBasePath,
 }: InstancePerformanceProps) {
     const [preset, setPreset] = useState<PeriodPreset>('month');
     const [stats, setStats] = useState<IBettingStatsResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const statsBase = statsBasePath ?? `/api/bot-instances/${instanceId}/stats`;
 
     const loadStats = useCallback(async () => {
         setLoading(true);
         setError(null);
         const { period, offset } = presetToApiQuery(preset);
         try {
-            const res = await fetch(
-                `/api/bot-instances/${instanceId}/stats?period=${period}&offset=${offset}`
-            );
+            const res = await fetch(`${statsBase}?period=${period}&offset=${offset}`);
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
                 throw new Error(body.error || `Failed (${res.status})`);
@@ -110,7 +112,7 @@ export default function InstancePerformance({
         } finally {
             setLoading(false);
         }
-    }, [instanceId, preset]);
+    }, [statsBase, preset]);
 
     useEffect(() => {
         loadStats();

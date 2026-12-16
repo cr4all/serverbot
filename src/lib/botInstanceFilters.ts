@@ -63,6 +63,10 @@ export const BOOKIE_TIP_FILTER_CONFIG_KEYS = [
     'password',
     'locale',
     'stake',
+    'stakeMode',
+    'stakeMin',
+    'stakeMax',
+    'stakePercent',
 ] as const;
 
 export function stripBookieAndTipFilterConfig(config: Record<string, unknown>): void {

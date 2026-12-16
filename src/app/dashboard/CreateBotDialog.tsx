@@ -77,6 +77,10 @@ function defaultConfig(overrides?: Record<string, unknown>) {
         locale: 'COMMON',
         licenseKey: '',
         stake: '',
+        stakeMode: 'fixed',
+        stakeMin: '',
+        stakeMax: '',
+        stakePercent: '',
         proxyType: '',
         proxyHost: '',
         proxyPort: '',
@@ -105,6 +109,10 @@ function configFromInstance(initialData: IBotInstance) {
         locale: c.locale || 'COMMON',
         licenseKey: c.licenseKey || '',
         stake: c.stake != null ? String(c.stake) : '',
+        stakeMode: c.stakeMode || 'fixed',
+        stakeMin: c.stakeMin != null ? String(c.stakeMin) : '',
+        stakeMax: c.stakeMax != null ? String(c.stakeMax) : '',
+        stakePercent: c.stakePercent != null ? String(c.stakePercent) : '',
         proxyType: c.proxyType || '',
         proxyHost: c.proxyHost || '',
         proxyPort: c.proxyPort != null ? String(c.proxyPort) : '',
@@ -393,11 +401,40 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
             if (!usesBookieConfigOnSubmit) {
                 stripBookieAndTipFilterConfig(config);
             } else {
-                const rawStake = config.stake;
-                if (rawStake !== '' && rawStake !== undefined && rawStake !== null) {
-                    config.stake = Number(rawStake);
-                } else {
+                const stakeMode = String(config.stakeMode || 'fixed');
+                config.stakeMode = stakeMode;
+                if (stakeMode === 'range') {
                     delete config.stake;
+                    delete config.stakePercent;
+                    for (const key of ['stakeMin', 'stakeMax'] as const) {
+                        const raw = config[key];
+                        if (raw !== '' && raw !== undefined && raw !== null) {
+                            config[key] = Number(raw);
+                        } else {
+                            delete config[key];
+                        }
+                    }
+                } else if (stakeMode === 'balance_percent') {
+                    delete config.stake;
+                    delete config.stakeMin;
+                    delete config.stakeMax;
+                    const raw = config.stakePercent;
+                    if (raw !== '' && raw !== undefined && raw !== null) {
+                        config.stakePercent = Number(raw);
+                    } else {
+                        delete config.stakePercent;
+                    }
+                } else {
+                    config.stakeMode = 'fixed';
+                    delete config.stakeMin;
+                    delete config.stakeMax;
+                    delete config.stakePercent;
+                    const rawStake = config.stake;
+                    if (rawStake !== '' && rawStake !== undefined && rawStake !== null) {
+                        config.stake = Number(rawStake);
+                    } else {
+                        delete config.stake;
+                    }
                 }
                 for (const key of ['minEdge', 'maxEdge', 'minOdds', 'maxOdds', 'liveWaitRetries', 'valuebetRetryIntervalMs'] as const) {
                     const raw = config[key];
@@ -771,6 +808,7 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
                                         : params
                                     )
                                     .filter((p: { paramName: string }) => {
+                                        if (p.paramName === 'stake') return false;
                                         if (p.paramName !== 'VALUEBET_MODE') return true;
                                         return selectedBotTypes((formData.config as Record<string, unknown>).BOTTYPE).includes('valuebot');
                                     })
@@ -994,18 +1032,87 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
                             </>
 
                             <div className="sm:col-span-2">
-                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Stake Amount</label>
-                                <input
-                                    type="number"
-                                    name="stake"
-                                    step="any"
-                                    min="0"
-                                    placeholder="Input stake amount"
-                                    value={formData.config.stake}
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Stake Mode</label>
+                                <select
+                                    name="stakeMode"
+                                    value={formData.config.stakeMode}
                                     onChange={handleChange}
-                                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                                />
+                                    className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                >
+                                    <option value="fixed">Fixed stake</option>
+                                    <option value="range">Range stake (random min~max)</option>
+                                    <option value="balance_percent">% of total balance</option>
+                                </select>
                             </div>
+
+                            {formData.config.stakeMode === 'fixed' && (
+                                <div className="sm:col-span-2">
+                                    <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Stake Amount</label>
+                                    <input
+                                        type="number"
+                                        name="stake"
+                                        step="any"
+                                        min="0"
+                                        placeholder="Input stake amount"
+                                        value={formData.config.stake}
+                                        onChange={handleChange}
+                                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                    />
+                                </div>
+                            )}
+
+                            {formData.config.stakeMode === 'range' && (
+                                <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Min Stake</label>
+                                        <input
+                                            type="number"
+                                            name="stakeMin"
+                                            step="any"
+                                            min="0"
+                                            placeholder="Minimum stake"
+                                            value={formData.config.stakeMin}
+                                            onChange={handleChange}
+                                            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Max Stake</label>
+                                        <input
+                                            type="number"
+                                            name="stakeMax"
+                                            step="any"
+                                            min="0"
+                                            placeholder="Maximum stake"
+                                            value={formData.config.stakeMax}
+                                            onChange={handleChange}
+                                            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                        />
+                                    </div>
+                                    <p className="sm:col-span-2 text-xs text-gray-500 dark:text-gray-400">
+                                        A random whole-number (integer) stake between min and max is used for each bet.
+                                    </p>
+                                </div>
+                            )}
+
+                            {formData.config.stakeMode === 'balance_percent' && (
+                                <div className="sm:col-span-2">
+                                    <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Stake (% of balance)</label>
+                                    <input
+                                        type="number"
+                                        name="stakePercent"
+                                        step="any"
+                                        min="0"
+                                        placeholder="e.g. 1.5"
+                                        value={formData.config.stakePercent}
+                                        onChange={handleChange}
+                                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                    />
+                                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                        Stake = total balance × percent / 100. Defaults to 1 until a balance is known.
+                                    </p>
+                                </div>
+                            )}
 
                             <div className="sm:col-span-2 border-t border-gray-100 pt-4 dark:border-gray-700">
                                 <h4 className="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-200">Betting Filters</h4>

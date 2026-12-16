@@ -35,7 +35,10 @@ export async function findSharedInstance(token: unknown) {
         shareTokenHash: hashShareToken(normalized),
         shareEnabled: true,
         $or: [{ shareExpiresAt: null }, { shareExpiresAt: { $gt: now } }],
-    }).populate('botId', 'name');
+    }).populate(
+        'botId',
+        'name type subtype configParams defaultConfig botTier templateStatus',
+    );
 }
 
 export function shareExpiryFromDays(days: unknown): Date | null {
@@ -44,7 +47,7 @@ export function shareExpiryFromDays(days: unknown): Date | null {
     return new Date(Date.now() + Math.floor(n) * 24 * 60 * 60 * 1000);
 }
 
-/** Public-safe instance shape. Never expose config/user/balance/share hash. */
+/** Public-safe instance shape. Never exposes user/owner id or share hash. */
 export function toPublicInstance(instance: unknown) {
     if (!instance || typeof instance !== 'object') return null;
     const i = instance as Record<string, unknown>;
@@ -53,15 +56,33 @@ export function toPublicInstance(instance: unknown) {
         bot && typeof bot === 'object'
             ? String((bot as Record<string, unknown>).name ?? '')
             : '';
+    const botRef =
+        bot && typeof bot === 'object'
+            ? {
+                  _id: String((bot as Record<string, unknown>)._id ?? ''),
+                  name: botTemplateName,
+                  type: (bot as Record<string, unknown>).type ?? '',
+                  subtype: (bot as Record<string, unknown>).subtype ?? 0,
+                  configParams: (bot as Record<string, unknown>).configParams ?? [],
+                  defaultConfig: (bot as Record<string, unknown>).defaultConfig ?? {},
+                  botTier: (bot as Record<string, unknown>).botTier ?? 'paid',
+                  templateStatus: (bot as Record<string, unknown>).templateStatus ?? 'AVAILABLE',
+              }
+            : null;
     return {
+        id: String(i._id ?? ''),
         name: String(i.name ?? ''),
         status: String(i.status ?? 'STOPPED'),
         createdAt: i.createdAt ?? null,
         lastHeartbeat: i.lastHeartbeat ?? null,
+        lastBalance: typeof i.lastBalance === 'number' ? i.lastBalance : 0,
+        config: (i.config as Record<string, unknown> | undefined) ?? {},
+        botId: botRef,
         botTemplateName,
         share: {
             createdAt: i.shareCreatedAt ?? null,
             expiresAt: i.shareExpiresAt ?? null,
         },
+        canControl: i.shareCanControl === true,
     };
 }

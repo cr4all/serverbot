@@ -20,6 +20,8 @@ interface CreateBotDialogProps {
     initialData?: IBotInstance | null;
     /** When creating, skip template selection and open configure step with this template */
     preselectedBotId?: string | null;
+    /** When set, edit is routed through the public share link instead of the owner APIs. */
+    shareToken?: string;
 }
 
 const STEP_SELECT_TEMPLATE = 1;
@@ -139,7 +141,7 @@ function resolveBotTier(
     return 'paid';
 }
 
-export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialData, preselectedBotId }: CreateBotDialogProps) {
+export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialData, preselectedBotId, shareToken }: CreateBotDialogProps) {
     const { data: session } = useSession();
     const [step, setStep] = useState(STEP_SELECT_TEMPLATE);
     const [loading, setLoading] = useState(false);
@@ -182,7 +184,10 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
     useEffect(() => {
         if (!isOpen) return;
         const query = chromePoolBookmaker ? `?bookmaker=${encodeURIComponent(chromePoolBookmaker)}` : '';
-        fetch(`/api/config/chrome-pools${query}`)
+        const endpoint = shareToken
+            ? `/api/share/${encodeURIComponent(shareToken)}/chrome-pools${query}`
+            : `/api/config/chrome-pools${query}`;
+        fetch(endpoint)
             .then((res) => (res.ok ? res.json() : null))
             .then((data) => {
                 setChromePools(
@@ -192,11 +197,20 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
                 );
             })
             .catch(() => setChromePools([]));
-    }, [isOpen, chromePoolBookmaker]);
+    }, [isOpen, chromePoolBookmaker, shareToken]);
 
     useEffect(() => {
         if (isOpen) {
-            fetchTemplates();
+            if (shareToken) {
+                const botRef =
+                    initialData?.botId && typeof initialData.botId === 'object'
+                        ? initialData.botId
+                        : null;
+                setTemplates(botRef ? [botRef] : []);
+                setTemplatesLoading(false);
+            } else {
+                fetchTemplates();
+            }
             if (initialData) {
                 setStep(STEP_CONFIGURE_INSTANCE);
                 setFormData({
@@ -223,7 +237,7 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
                 });
             }
         }
-    }, [isOpen, initialData, preselectedBotId]);
+    }, [isOpen, initialData, preselectedBotId, shareToken]);
 
     const fetchTemplates = async () => {
         setTemplatesLoading(true);
@@ -357,9 +371,11 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
             //     botIdToUse = botData._id;
             // }
 
-            const url = initialData
-                ? `/api/bot-instances/${initialData._id}`
-                : '/api/bot-instances';
+            const url = shareToken
+                ? `/api/share/${encodeURIComponent(shareToken)}`
+                : initialData
+                  ? `/api/bot-instances/${initialData._id}`
+                  : '/api/bot-instances';
 
             const method = initialData ? 'PATCH' : 'POST';
 

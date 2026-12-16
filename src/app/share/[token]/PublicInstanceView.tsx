@@ -4,14 +4,30 @@ import { useCallback, useEffect, useState } from 'react';
 import InstancePerformance from '@/components/InstancePerformance';
 import InstanceStatsStrip from '@/components/InstanceStatsStrip';
 import RealTimeMonitor from '@/components/RealTimeMonitor';
+import CreateBotDialog from '@/app/dashboard/CreateBotDialog';
+import { IBotInstance } from '@/types';
 
 interface PublicInstanceInfo {
+    id?: string;
     name: string;
     status: string;
     createdAt?: string | null;
     lastHeartbeat?: string | null;
+    lastBalance?: number;
+    config?: Record<string, unknown>;
+    botId?: {
+        _id?: string;
+        name?: string;
+        type?: string;
+        subtype?: number;
+        configParams?: unknown[];
+        defaultConfig?: Record<string, unknown>;
+        botTier?: string;
+        templateStatus?: string;
+    } | null;
     botTemplateName?: string;
     share?: { createdAt?: string | null; expiresAt?: string | null };
+    canControl?: boolean;
 }
 
 function statusClass(status: string): string {
@@ -31,6 +47,9 @@ export default function PublicInstanceView({ token }: { token: string }) {
     const [info, setInfo] = useState<PublicInstanceInfo | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [editOpen, setEditOpen] = useState(false);
+    const [actionLoading, setActionLoading] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -58,6 +77,48 @@ export default function PublicInstanceView({ token }: { token: string }) {
         const interval = setInterval(load, 15_000);
         return () => clearInterval(interval);
     }, [load]);
+
+    const patchInstance = useCallback(
+        async (body: Record<string, unknown>) => {
+            const res = await fetch(`/api/share/${encodeURIComponent(token)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || `Request failed (${res.status})`);
+            }
+            return data as PublicInstanceInfo;
+        },
+        [token],
+    );
+
+    const toggleStatus = async () => {
+        if (!info || !info.canControl) return;
+        const nextStatus = info.status === 'RUNNING' ? 'STOPPED' : 'RUNNING';
+        setActionError(null);
+        setActionLoading(true);
+        try {
+            const updated = await patchInstance({ status: nextStatus });
+            setInfo(updated);
+        } catch (e) {
+            setActionError(e instanceof Error ? e.message : 'Failed to update instance');
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const editInitialData = info
+        ? ({
+              _id: info.id ?? token,
+              botId: (info.botId ?? {}) as IBotInstance['botId'],
+              name: info.name,
+              lastBalance: info.lastBalance ?? 0,
+              config: info.config ?? {},
+              status: info.status,
+          } as unknown as IBotInstance)
+        : null;
 
     if (loading) {
         return (
@@ -105,10 +166,38 @@ export default function PublicInstanceView({ token }: { token: string }) {
                         >
                             {info.status}
                         </span>
-                        <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-                            Shared read-only
-                        </span>
+                        {info.canControl ? (
+                            <>
+                                <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+                                    Shared control
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={toggleStatus}
+                                    disabled={actionLoading || info.status === 'STARTING' || info.status === 'STOPPING'}
+                                    className={`rounded-md px-3 py-1 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-60 ${
+                                        isRunning ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                                    }`}
+                                >
+                                    {actionLoading ? 'Working…' : isRunning ? 'Stop' : 'Start'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditOpen(true)}
+                                    className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                                >
+                                    Edit
+                                </button>
+                            </>
+                        ) : (
+                            <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+                                Shared read-only
+                            </span>
+                        )}
                     </div>
+                    {actionError && (
+                        <p className="mt-2 text-xs text-red-600 dark:text-red-400">{actionError}</p>
+                    )}
                     <div className="mt-3 flex flex-wrap gap-2 text-xs text-gray-600 dark:text-gray-300">
                         {info.botTemplateName && (
                             <span className="inline-flex items-center rounded-lg bg-gray-50 px-2.5 py-1 dark:bg-gray-900/50">
@@ -155,8 +244,21 @@ export default function PublicInstanceView({ token }: { token: string }) {
                 betHistoryApi={`/api/share/${encodeURIComponent(token)}/bet-history`}
             />
 
+            <CreateBotDialog
+                isOpen={editOpen}
+                onClose={() => setEditOpen(false)}
+                onSuccess={() => {
+                    setEditOpen(false);
+                    load();
+                }}
+                initialData={editInitialData}
+                shareToken={token}
+            />
+
             <p className="pb-4 text-center text-[11px] text-gray-400 dark:text-gray-500">
-                Public read-only view. Live logs and bet history are shared by the instance owner.
+                {info.canControl
+                    ? 'Shared by the instance owner. Anyone with this link can view, edit, and start or stop the instance.'
+                    : 'Public read-only view. Live logs and bet history are shared by the instance owner.'}
             </p>
         </div>
     );

@@ -6,6 +6,7 @@ interface ShareState {
     enabled: boolean;
     createdAt?: string | null;
     expiresAt?: string | null;
+    canControl?: boolean;
 }
 
 export default function ShareInstanceButton({ instanceId }: { instanceId: string }) {
@@ -13,6 +14,7 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
     const [state, setState] = useState<ShareState | null>(null);
     const [url, setUrl] = useState('');
     const [expiresInDays, setExpiresInDays] = useState('');
+    const [canControl, setCanControl] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
@@ -23,7 +25,9 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
         try {
             const res = await fetch(`/api/bot-instances/${instanceId}/share`, { cache: 'no-store' });
             if (!res.ok) throw new Error('Failed to load share settings');
-            setState(await res.json());
+            const data = (await res.json()) as ShareState;
+            setState(data);
+            setCanControl(data.canControl === true);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Failed to load share settings');
         } finally {
@@ -36,6 +40,7 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
             setCopied(false);
             setUrl('');
             setExpiresInDays('');
+            setCanControl(false);
             loadState();
         }
     }, [open, loadState]);
@@ -48,9 +53,10 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
             const res = await fetch(`/api/bot-instances/${instanceId}/share`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(
-                    expiresInDays ? { expiresInDays: Number(expiresInDays) } : {},
-                ),
+                body: JSON.stringify({
+                    ...(expiresInDays ? { expiresInDays: Number(expiresInDays) } : {}),
+                    canControl,
+                }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || 'Failed to create share link');
@@ -58,10 +64,35 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
                 enabled: true,
                 createdAt: data.createdAt ?? null,
                 expiresAt: data.expiresAt ?? null,
+                canControl: data.canControl === true,
             });
             setUrl(`${window.location.origin}${data.path}`);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Failed to create share link');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const updateControl = async (next: boolean) => {
+        setCanControl(next);
+        setError(null);
+        if (!state?.enabled) return;
+        setLoading(true);
+        try {
+            const res = await fetch(`/api/bot-instances/${instanceId}/share`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ canControl: next }),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data?.error || 'Failed to update share permission');
+            }
+            setState((prev) => (prev ? { ...prev, canControl: next } : prev));
+        } catch (e) {
+            setCanControl(!next);
+            setError(e instanceof Error ? e.message : 'Failed to update share permission');
         } finally {
             setLoading(false);
         }
@@ -74,7 +105,8 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
         try {
             const res = await fetch(`/api/bot-instances/${instanceId}/share`, { method: 'DELETE' });
             if (!res.ok) throw new Error('Failed to revoke share link');
-            setState({ enabled: false });
+            setState({ enabled: false, canControl: false });
+            setCanControl(false);
             setUrl('');
             setCopied(false);
         } catch (e) {
@@ -114,8 +146,11 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
                                     Share this instance
                                 </h2>
                                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    Anyone with the link can view stats, bet history, and live logs.
-                                    No login required.
+                                    Anyone with the link can view stats, bet history, and live logs. No login
+                                    required.
+                                    {canControl
+                                        ? ' They can also edit the configuration and start/stop the instance.'
+                                        : ' The link is read-only.'}
                                 </p>
                             </div>
                             <button
@@ -136,6 +171,24 @@ export default function ShareInstanceButton({ instanceId }: { instanceId: string
                                     Existing links are not shown again for security; generate a new link to copy one.
                                 </div>
                             )}
+
+                            <label className="flex items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                                <input
+                                    type="checkbox"
+                                    checked={canControl}
+                                    onChange={(e) => updateControl(e.target.checked)}
+                                    disabled={loading}
+                                    className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                />
+                                <span className="text-xs text-gray-700 dark:text-gray-200">
+                                    <span className="font-medium">Allow editing and start/stop</span>
+                                    <span className="mt-0.5 block text-gray-500 dark:text-gray-400">
+                                        {state?.enabled
+                                            ? 'Applies to the current link immediately. When off, the link is read-only.'
+                                            : 'Applies to the link you create next. When off, the link is read-only.'}
+                                    </span>
+                                </span>
+                            </label>
 
                             {url && (
                                 <div className="flex gap-2">

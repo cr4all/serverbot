@@ -62,8 +62,23 @@ const BotInstanceSchema = new mongoose.Schema(
         shareExpiresAt: {
             type: Date,
         },
+        /** When true, anyone holding the share link may edit config and start/stop. */
+        shareCanControl: {
+            type: Boolean,
+            default: false,
+        },
     },
     { timestamps: true }
 );
 
-export default mongoose.models.BotInstance || mongoose.model('BotInstance', BotInstanceSchema);
+const ExistingBotInstanceModel = mongoose.models.BotInstance;
+if (ExistingBotInstanceModel) {
+    const schema = (ExistingBotInstanceModel as { schema?: mongoose.Schema }).schema;
+    if (schema && !schema.path('shareCanControl')) {
+        schema.add({
+            shareCanControl: { type: Boolean, default: false },
+        });
+    }
+}
+
+export default ExistingBotInstanceModel || mongoose.model('BotInstance', BotInstanceSchema);

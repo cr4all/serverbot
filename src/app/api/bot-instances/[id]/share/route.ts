@@ -23,7 +23,7 @@ async function requireOwner(id: string) {
     const isAdmin = session.user.role === 'admin';
     const query = ownedInstanceQuery(id, session.user.id, isAdmin);
     const instance = await BotInstance.findOne(query)
-        .select('_id shareEnabled shareCreatedAt shareExpiresAt')
+        .select('_id shareEnabled shareCreatedAt shareExpiresAt shareCanControl')
         .lean();
     if (!instance) {
         return { error: NextResponse.json({ error: 'Bot instance not found or unauthorized' }, { status: 404 }) };
@@ -44,6 +44,7 @@ export async function GET(
                 enabled: owned.instance.shareEnabled === true,
                 createdAt: owned.instance.shareCreatedAt ?? null,
                 expiresAt: owned.instance.shareExpiresAt ?? null,
+                canControl: owned.instance.shareCanControl === true,
             },
             { headers: { 'Cache-Control': 'no-store' } },
         );
@@ -66,6 +67,7 @@ export async function POST(
         const token = generateShareToken();
         const now = new Date();
         const expiresAt = shareExpiryFromDays(body?.expiresInDays);
+        const canControl = body?.canControl === true;
 
         const updated = await BotInstance.findOneAndUpdate(
             { _id: id },
@@ -76,6 +78,7 @@ export async function POST(
                     shareCreatedAt: now,
                     shareCreatedBy: owned.userId,
                     shareExpiresAt: expiresAt,
+                    shareCanControl: canControl,
                 },
             },
             { new: true },
@@ -91,6 +94,7 @@ export async function POST(
                 path: `/share/${token}`,
                 createdAt: now.toISOString(),
                 expiresAt: expiresAt ? expiresAt.toISOString() : null,
+                canControl,
             },
             { headers: { 'Cache-Control': 'no-store' } },
         );
@@ -112,16 +116,53 @@ export async function DELETE(
         await BotInstance.updateOne(
             { _id: id },
             {
-                $set: { shareEnabled: false },
+                $set: { shareEnabled: false, shareCanControl: false },
                 $unset: { shareTokenHash: 1, shareExpiresAt: 1 },
             },
         );
         return NextResponse.json(
-            { enabled: false },
+            { enabled: false, canControl: false },
             { headers: { 'Cache-Control': 'no-store' } },
         );
     } catch (error) {
         console.error('Error revoking instance share:', error);
         return NextResponse.json({ error: 'Failed to revoke share link' }, { status: 500 });
+    }
+}
+
+/** Update the permission of an existing share link (no new token needed). */
+export async function PATCH(
+    request: Request,
+    { params }: { params: Promise<{ id: string }> },
+) {
+    try {
+        const { id } = await params;
+        const owned = await requireOwner(id);
+        if ('error' in owned) return owned.error;
+
+        const body = await request.json().catch(() => ({}));
+        if (typeof body?.canControl !== 'boolean') {
+            return NextResponse.json({ error: 'canControl must be a boolean' }, { status: 400 });
+        }
+        if (owned.instance.shareEnabled !== true) {
+            return NextResponse.json({ error: 'Sharing is not active' }, { status: 409 });
+        }
+
+        await BotInstance.updateOne(
+            { _id: id },
+            { $set: { shareCanControl: body.canControl } },
+        );
+        return NextResponse.json(
+            {
+                enabled: true,
+                createdAt: owned.instance.shareCreatedAt ?? null,
+                expiresAt: owned.instance.shareExpiresAt ?? null,
+                canControl: body.canControl,
+            },
+            { headers: { 'Cache-Control': 'no-store' } },
+        );
+    } catch (error) {
+        console.error('Error updating instance share permission:', error);
+        return NextResponse.json({ error: 'Failed to update share permission' }, { status: 500 });
     }
 }

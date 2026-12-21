@@ -27,7 +27,7 @@ interface CreateBotDialogProps {
 const STEP_SELECT_TEMPLATE = 1;
 const STEP_CONFIGURE_INSTANCE = 2;
 
-const ALLOWED_LOCALES = ['COMMON', 'UNITED_KINGDOM', 'SPAIN', 'ITALY', 'GREECE', 'AUSTRALIA', 'FINLAND', 'BRAZIL', 'NETHERLANDS'] as const;
+const ALLOWED_LOCALES = ['COMMON', 'UNITED_KINGDOM', 'SPAIN', 'ITALY', 'GREECE', 'AUSTRALIA', 'FINLAND', 'BRAZIL', 'NETHERLANDS', 'CANADA'] as const;
 
 const ALLOWED_BOT_TYPES = ['copybot', 'valuebot', 'tipsterbot'] as const;
 

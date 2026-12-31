@@ -8,6 +8,7 @@ import TemplateStatsStrip from '@/components/TemplateStatsStrip';
 import {
     ALLOWED_SPORTS,
     IBotTemplateRef,
+    sportLabel,
     stripBookieAndTipFilterConfig,
     templateUsesBookieConfig,
     templateUsesChromePool,
@@ -1236,10 +1237,13 @@ export default function CreateBotDialog({ isOpen, onClose, onSuccess, initialDat
                                                         onChange={() => toggleSport(sport)}
                                                         className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600"
                                                     />
-                                                    <span className="text-gray-700 dark:text-gray-300">{sport}</span>
+                                                    <span className="text-gray-700 dark:text-gray-300">{sportLabel(sport)}</span>
                                                 </label>
                                             ))}
                                         </div>
+                                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                            FIFA-tipchat: original FIFA feed. FIFA-tele-esports: Telegram esports spread feed.
+                                        </p>
                                     </div>
                                 </div>
                             </div>

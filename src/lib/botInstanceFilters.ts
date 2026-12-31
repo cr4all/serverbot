@@ -16,7 +16,17 @@ export const ALLOWED_SPORTS = [
     'Cricket',
     'Esports',
     'FIFA',
+    'FIFA-tele-esports',
 ] as const;
+
+/** Saved values stay unchanged; only the dashboard label differs. */
+export const SPORT_LABELS: Record<string, string> = {
+    FIFA: 'FIFA-tipchat',
+};
+
+export function sportLabel(sport: string): string {
+    return SPORT_LABELS[sport] ?? sport;
+}
 
 export type AllowedSport = (typeof ALLOWED_SPORTS)[number];
 
@@ -144,9 +154,30 @@ function isSoccerCornerSportName(tipNorm: string): boolean {
     return compact === 'soccer corner' || compact === 'football corner';
 }
 
+/** Dashboard chip for the Telegram esports spread feed. */
+const FIFA_TELE_ESPORTS_FILTER = 'fifa tele esports';
+
+/** channelName that identifies the tele-esports feed (tipchat sends none). */
+const FIFA_TELE_CHANNEL_NAME = 'esportstipbot';
+
+/** FIFA dashboard chip and tip sports esoccer / e-soccer / FIFA. */
+function isFifaFamilySport(norm: string): boolean {
+    const compact = normalizePropsFilterKey(norm);
+    return compact === 'fifa' || compact === 'esoccer' || compact === 'e soccer';
+}
+
+function isFifaTeleTip(tip: { channelName?: string }): boolean {
+    return String(tip?.channelName ?? '').trim().toLowerCase() === FIFA_TELE_CHANNEL_NAME;
+}
+
+/** FIFA-tipchat chip: FIFA-family tips that are NOT tele-esports. */
+function isFifaTipchatTip(tip: { sport?: string; channelName?: string }): boolean {
+    return isFifaFamilySport(normalizeSportName(tip?.sport)) && !isFifaTeleTip(tip);
+}
+
 function sportMatchesAllowed(
     allowedSports: string[],
-    tip: { sport?: string; period?: string; extra?: string }
+    tip: { sport?: string; period?: string; extra?: string; channelName?: string }
 ): boolean {
     const tipNorm = normalizeSportName(tip?.sport);
     const playerProp = isPlayerPropTip(tip);
@@ -171,6 +202,21 @@ function sportMatchesAllowed(
         if (playerProp) continue;
 
         if (!tipNorm) continue;
+
+        // FIFA-family chips are resolved BEFORE the generic equality check:
+        // tele-esports tips also carry sport "FIFA", so `allowedNorm === tipNorm`
+        // would otherwise let them pass the FIFA-tipchat chip.
+        // NOTE: must `continue` on a non-match so a later allowed chip
+        // (e.g. ["FIFA", "FIFA-tele-esports"]) is still evaluated.
+        if (allowedNorm === FIFA_TELE_ESPORTS_FILTER) {
+            if (isFifaTeleTip(tip)) return true;
+            continue;
+        }
+        if (allowedNorm === 'fifa tipchat' || isFifaFamilySport(allowedNorm)) {
+            if (isFifaTipchatTip(tip)) return true;
+            continue;
+        }
+
         if (allowedNorm === tipNorm) return true;
         if (allowedNorm === 'soccer corner' && isSoccerCornerSportName(tipNorm)) {
             return true;
@@ -329,7 +375,7 @@ export function formatFilterSummary(config: Record<string, unknown>): string | n
 
     const sports = config.sports as string[] | undefined;
     if (sports?.length) {
-        parts.push(sports.join(', '));
+        parts.push(sports.map(sportLabel).join(', '));
     }
 
     return parts.length > 0 ? parts.join(' · ') : null;
@@ -344,6 +390,7 @@ export function getTipFilterSkipReason(
         sport?: string;
         period?: string;
         extra?: string;
+        channelName?: string;
         isLive?: boolean;
         opbookmaker?: string;
         payload?: { kind?: string };

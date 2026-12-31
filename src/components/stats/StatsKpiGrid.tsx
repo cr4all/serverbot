@@ -35,24 +35,6 @@ export default function StatsKpiGrid({ stats }: StatsKpiGridProps) {
     return (
         <div className="space-y-4">
             <div>
-                <h4 className="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Execution (submitted)</h4>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    <KpiCard label="Bets placed" value={String(execution.betsPlaced)} />
-                    <KpiCard label="Submit failed" value={String(execution.submitFailed)} />
-                    <KpiCard
-                        label="Submit success"
-                        value={formatPercent(execution.submitSuccessRate)}
-                        sub={submitDenom > 0 ? `${execution.betsPlaced}/${submitDenom}` : '—'}
-                    />
-                    <KpiCard
-                        label="Avg odds"
-                        value={performance.avgOdds > 0 ? performance.avgOdds.toFixed(2) : '—'}
-                        hint={definitions.avgOdds}
-                    />
-                </div>
-            </div>
-
-            <div>
                 <h4 className="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Settlement</h4>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                     <KpiCard label="Settled" value={String(settlement.settled)} />

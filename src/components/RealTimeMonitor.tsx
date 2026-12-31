@@ -312,7 +312,7 @@ export default function RealTimeMonitor({
     const [betsTotal, setBetsTotal] = useState(0);
     const [betsTotalPages, setBetsTotalPages] = useState(1);
     const [tips, setTips] = useState<TipEntry[]>([]);
-    const [placeStatusFilter, setPlaceStatusFilter] = useState<'ALL' | 'SUCCESS' | 'FAILED'>('ALL');
+    const [placeStatusFilter, setPlaceStatusFilter] = useState<'ALL' | 'SUCCESS' | 'FAILED'>('SUCCESS');
     const [isConnected, setIsConnected] = useState(false);
     const [currentBalance, setCurrentBalance] = useState(0); // Default simulated balance
     const [settlementLoading, setSettlementLoading] = useState(false);
@@ -628,7 +628,7 @@ export default function RealTimeMonitor({
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
                         <h3 className="text-lg font-medium text-gray-900 dark:text-white">Betting History</h3>
-                        <div className="inline-flex overflow-hidden rounded-md border border-gray-200 dark:border-gray-600" role="group" aria-label="Place status">
+                        {/* <div className="inline-flex overflow-hidden rounded-md border border-gray-200 dark:border-gray-600" role="group" aria-label="Place status">
                             {(['ALL', 'SUCCESS', 'FAILED'] as const).map((value, idx) => (
                                 <button
                                     key={value}
@@ -646,7 +646,7 @@ export default function RealTimeMonitor({
                                     {value === 'ALL' ? 'All' : value === 'SUCCESS' ? 'Success' : 'Failed'}
                                 </button>
                             ))}
-                        </div>
+                        </div> */}
                         {isAdmin && (
                             <button
                                 type="button"
